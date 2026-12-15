@@ -32,6 +32,10 @@ import java.util.stream.Stream;
  *   6 partial receptions lost to collision
  *   7 transmissions not heard by any satellite
  * </pre>
+ * Column 4 keeps, among the copies of a frame started in the step, the first one in list order and
+ * then checks it: it is NOT the number of frames decoded by at least one gateway. That count is in
+ * {@link #getNetworkDataPoints()}: per step, {frames received by >= 1 gateway, frames decoded by >= 1
+ * gateway}, counted once per frame ID and binned by the earliest reception start among the copies.
  * Timestamps are Unix epoch milliseconds.
  */
 public class NetworkAnalyzer {
@@ -39,6 +43,7 @@ public class NetworkAnalyzer {
     private double sampleStepSeconds;
     private List<double[]> dataPoints;
     private List<long[]> destinations;
+    private List<long[]> networkDataPoints;
     static final Logger Log = LogManager.getLogger(NetworkAnalyzer.class);
 
     public NetworkAnalyzer() {
@@ -97,7 +102,42 @@ public class NetworkAnalyzer {
         }
 
         sampledAnalysis(network);
+        networkLevelAnalysis(network);
 
+    }
+
+    /** Network-level counts per sample step; see the class comment. Does not modify any transmission. */
+    private void networkLevelAnalysis(Network network) {
+        double sampleStepMS = this.sampleStepSeconds * 1000;
+        int nBins = dataPoints.size();
+        long[] rxNet = new long[nBins];
+        long[] succNet = new long[nBins];
+        java.util.Map<Long, double[]> firstRx = new java.util.HashMap<>();
+        for (Transmission t : network.getTransmissions()) {
+            double[] f = firstRx.computeIfAbsent(t.getFrameId(), k -> new double[]{Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY});
+            f[0] = Math.min(f[0], t.getStartReceptionTimestamp());
+            if (t.reachedDestination()) {
+                f[1] = Math.min(f[1], t.getStartReceptionTimestamp());
+            }
+        }
+        double start = network.getSimulationStartTimestamp();
+        for (double[] f : firstRx.values()) {
+            for (int c = 0; c < 2; c++) {
+                if (Double.isInfinite(f[c])) continue;
+                long idx = (long) Math.floor((f[c] - start) / sampleStepMS);
+                if (idx >= 0 && idx < nBins) {
+                    if (c == 0) rxNet[(int) idx]++; else succNet[(int) idx]++;
+                }
+            }
+        }
+        networkDataPoints = new ArrayList<>(nBins);
+        for (int i = 0; i < nBins; i++) {
+            networkDataPoints.add(new long[]{rxNet[i], succNet[i]});
+        }
+    }
+
+    public List<long[]> getNetworkDataPoints() {
+        return networkDataPoints;
     }
 
     private void sampledAnalysis(Network network) {

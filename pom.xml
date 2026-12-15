@@ -26,7 +26,7 @@
             satellite-tools and constellation-toolkit are NOT published on Maven Central.
             They must be built from source and installed into the local Maven repository first:
               https://github.com/santiagohenn/satellite-tools      (version 2.1.1)
-              https://github.com/santiagohenn/constellation-toolkit (version 1.2.8)
+              https://github.com/santiagohenn/constellation-toolkit (version 1.2.9, branch subset-areas: adds subset_areas_<hash>.csv)
             See README.md, section "Installation".
         -->
         <dependency>
@@ -37,7 +37,7 @@
         <dependency>
             <groupId>com.santiagohenn</groupId>
             <artifactId>constellation-toolkit</artifactId>
-            <version>1.2.8</version>
+            <version>1.2.9</version>
         </dependency>
         <dependency>
             <groupId>org.orekit</groupId>

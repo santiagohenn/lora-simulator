@@ -312,6 +312,10 @@ public class Network {
         this.timeStepSeconds = timeStepSeconds;
     }
 
+    public long getDutyCycleSilentTimeMS() {
+        return dutyCycleSilentTimeMS;
+    }
+
     public void setDutyCycleSilentTimeMS(long dutyCycleSilentTimeMS) {
         this.dutyCycleSilentTimeMS = dutyCycleSilentTimeMS;
     }
