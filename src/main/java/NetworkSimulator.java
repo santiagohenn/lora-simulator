@@ -58,7 +58,7 @@ public class NetworkSimulator {
                 + " ms, frame generation rate " + network.getFrameGenerationRate() + " 1/s");
     }
 
-    /** Base seed. Run r with N devices uses new Random(runSeed(seed, N, r)) for positions and traffic. */
+    /** Base seed. Run r with N devices uses new Random(runSeed(seed, N, r)) for positions and traffic (SplitMix64-scrambled). */
     public void setSeed(long seed) {
         this.seed = seed;
     }
@@ -68,7 +68,11 @@ public class NetworkSimulator {
     }
 
     public static long runSeed(long seed, int nodes, int run) {
-        return seed * 1_000_003L + nodes * 10_007L + run;
+        // SplitMix64 finaliser: java.util.Random gives strongly correlated first draws for consecutive seeds.
+        long z = seed * 1_000_003L + nodes * 10_007L + run + 0x9E3779B97F4A7C15L;
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        return z ^ (z >>> 31);
     }
 
     // Scenario parameters
