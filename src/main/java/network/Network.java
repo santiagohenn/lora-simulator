@@ -46,6 +46,16 @@ public class Network {
     private Simulation simulation;
 
     private int lastSimHash = 0;
+    private Random random = null;
+
+    /** Random generator used by the traffic generator of the next simulateTraffic call (null: SecureRandom). */
+    public void setRandom(Random random) {
+        this.random = random;
+    }
+
+    public Random getRandom() {
+        return random;
+    }
 
     public Network(String orekitDataPath) {
         simulation = new Simulation(orekitDataPath);

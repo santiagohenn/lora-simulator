@@ -9,6 +9,7 @@ import satellite.tools.utils.Log;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.stream.Collectors;
 
 /**
@@ -32,6 +33,20 @@ public class NetworkSimulator {
     private boolean saveAnalysisDatasets = true;
     private boolean saveDestinations = false;
     private int numberOfRuns;
+    private long seed = System.nanoTime();
+
+    /** Base seed. Run r with N devices uses new Random(runSeed(seed, N, r)) for positions and traffic. */
+    public void setSeed(long seed) {
+        this.seed = seed;
+    }
+
+    public long getSeed() {
+        return seed;
+    }
+
+    public static long runSeed(long seed, int nodes, int run) {
+        return seed * 1_000_003L + nodes * 10_007L + run;
+    }
 
     // Scenario parameters
     private List<Satellite> satellites;
@@ -139,6 +154,9 @@ public class NetworkSimulator {
 
         printProgress(999);
         for (int run = 0; run < numberOfRuns; run++) {
+            Random rng = new Random(runSeed(seed, numberOfNodes, run));
+            positionsFactory.setRandom(rng);
+            network.setRandom(rng);
             deployNodes();
             simulateTraffic(backOffTimeSeries, limitDutyCycle);
             analyzeTraffic();

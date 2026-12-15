@@ -197,6 +197,10 @@ public class LoraConstellationSimulator {
                 averageInterArrivalTime,
                 sampleStepSeconds * 1000.0);
         networkSimulator.setNumberOfRuns(nOfRuns);
+        if (cmd.hasOption("seed")) {
+            networkSimulator.setSeed(Long.parseLong(cmd.getOptionValue("seed")));
+        }
+        Log.info("Base seed: " + networkSimulator.getSeed());
 
         Log.info("Network Simulator Configuration: ");
         Log.info(networkSimulator.toString());
@@ -315,6 +319,7 @@ public class LoraConstellationSimulator {
         optionList.add(new Option("save-datasets", "save-analysis-datasets", false, "save file with analysis datasets"));
         optionList.add(new Option("save-destinations", "save-destinations", false, "save file with destinations"));
         optionList.add(new Option("save-transmissions", "save-transmissions", false, "save file with transmissions"));
+        optionList.add(new Option("seed", "seed", true, "base random seed (default: System.nanoTime(), logged)"));
 
         optionList.get(0).setRequired(true);
 

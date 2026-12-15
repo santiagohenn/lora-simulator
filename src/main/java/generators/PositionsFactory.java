@@ -14,7 +14,8 @@ import java.util.Random;
  *
  * <p>The angular distance from the centre is sampled as {@code radius * sqrt(U)}, which is uniform in a
  * planar disc (a good approximation of uniform-on-the-sphere for small caps).
- * Randomness comes from {@link java.security.SecureRandom} and cannot be seeded.
+ * Randomness comes from the {@link Random} passed with {@link #setRandom(Random)} (seedable); without
+ * one, a {@link java.security.SecureRandom} is drawn per number, as in the original code.
  */
 public class PositionsFactory {
 
@@ -23,6 +24,11 @@ public class PositionsFactory {
     private double radiusDegrees;
     private double centerLatitudeDegrees;
     private double centerLatitudeRadians;
+    private Random random = null;
+
+    public void setRandom(Random random) {
+        this.random = random;
+    }
 
     public PositionsFactory(int nOfNodes, double centerLatDegrees, double centerLongitudeDegrees, double radiusDegrees) {
         setParams(nOfNodes, centerLatDegrees, centerLongitudeDegrees, radiusDegrees);
@@ -143,6 +149,9 @@ public class PositionsFactory {
     }
 
     private double getRandomDouble() {
+        if (random != null) {
+            return random.nextDouble();
+        }
         Random r;
         try {
             r = SecureRandom.getInstanceStrong();

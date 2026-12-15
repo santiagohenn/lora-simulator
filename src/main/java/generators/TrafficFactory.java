@@ -26,8 +26,8 @@ import java.util.*;
  * If {@code usePropagationDelay} is set (default), reception times at each satellite are shifted by the
  * slant range divided by the speed of light.
  *
- * <p>Randomness comes from {@link java.security.SecureRandom}, which cannot be seeded: runs are not
- * bit-for-bit reproducible.
+ * <p>Randomness comes from the {@link Random} held by the {@link Network} ({@link Network#setRandom(Random)},
+ * seedable); without one, a {@link java.security.SecureRandom} is used as in the original code.
  */
 public class TrafficFactory {
 
@@ -42,10 +42,14 @@ public class TrafficFactory {
 
     public TrafficFactory(Network network) {
 
-        try {
-            r = SecureRandom.getInstanceStrong();
-        } catch (NoSuchAlgorithmException e) {
-            Log.error("Random NoSuchAlgorithmException error " + e.getMessage());
+        if (network.getRandom() != null) {
+            r = network.getRandom();
+        } else {
+            try {
+                r = SecureRandom.getInstanceStrong();
+            } catch (NoSuchAlgorithmException e) {
+                Log.error("Random NoSuchAlgorithmException error " + e.getMessage());
+            }
         }
 
         this.network = network;
