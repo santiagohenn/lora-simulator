@@ -26,8 +26,8 @@ import java.util.*;
  * If {@code usePropagationDelay} is set (default), reception times at each satellite are shifted by the
  * slant range divided by the speed of light.
  *
- * <p>Randomness comes from {@link java.security.SecureRandom}, which cannot be seeded: runs are not
- * bit-for-bit reproducible.
+ * <p>Randomness comes from the {@link Random} held by the {@link Network} ({@link Network#setRandom(Random)},
+ * seedable); without one, a {@link java.security.SecureRandom} is used as in the original code.
  */
 public class TrafficFactory {
 
@@ -39,13 +39,18 @@ public class TrafficFactory {
     private boolean useCoverageAwareness = false;
     private boolean limitDutyCycle = false;
     List<TimedMetricsRecord> backOffTimeSeries;
+    private long nextFrameId = 0;
 
     public TrafficFactory(Network network) {
 
-        try {
-            r = SecureRandom.getInstanceStrong();
-        } catch (NoSuchAlgorithmException e) {
-            Log.error("Random NoSuchAlgorithmException error " + e.getMessage());
+        if (network.getRandom() != null) {
+            r = network.getRandom();
+        } else {
+            try {
+                r = SecureRandom.getInstanceStrong();
+            } catch (NoSuchAlgorithmException e) {
+                Log.error("Random NoSuchAlgorithmException error " + e.getMessage());
+            }
         }
 
         this.network = network;
@@ -113,6 +118,7 @@ public class TrafficFactory {
                 Transmission transmissionInDevice = new Transmission(startTransmissionTimestamp,
                         endTransmissionTimestamp, endDutyCycleTimestamp, interval.getFirstFrom(),
                         interval.getToAssets(), 1);
+                transmissionInDevice.setFrameId(nextFrameId++);
 
                 // If the transmission stops before the start of the satellite access interval
                 // transmit and block the device. no frame is received by any GW
@@ -150,6 +156,7 @@ public class TrafficFactory {
                     Transmission transmissionInGateway = new Transmission(startTransmissionTimestamp,
                             endTransmissionTimestamp, endDutyCycleTimestamp, interval.getFirstFrom(), gwIdx, 1);
                     transmissionInGateway.setTransmissionStatus(txStatus);
+                    transmissionInGateway.setFrameId(transmissionInDevice.getFrameId());
 
                     if (usePropagationDelay) {
                         computePropagationDelay(interval, gwIdx, startTransmissionTimestamp, transmissionInGateway, endTransmissionTimestamp);
@@ -163,6 +170,7 @@ public class TrafficFactory {
                     Transmission transmissionInGateway = new Transmission(startTransmissionTimestamp,
                             endTransmissionTimestamp, endDutyCycleTimestamp, interval.getFirstFrom(), gwId, 1);
                     transmissionInGateway.setTransmissionStatus(txStatus);
+                    transmissionInGateway.setFrameId(transmissionInDevice.getFrameId());
 
                     if (usePropagationDelay) {
                         computePropagationDelay(interval, gwId, startTransmissionTimestamp, transmissionInGateway, endTransmissionTimestamp);
@@ -276,6 +284,26 @@ public class TrafficFactory {
 
     public void setLimitDutyCycle(boolean limitDutyCycle) {
         this.limitDutyCycle = limitDutyCycle;
+    }
+
+    /**
+     * Pooled per-device transmission rate in frames per millisecond: sum over devices of (count - 1)
+     * divided by the sum over devices of (last start - first start). Devices with fewer than two
+     * transmissions are ignored. Returns {count_terms, span_ms_terms}.
+     */
+    public double[] getPooledRateTerms() {
+        double n = 0, span = 0;
+        for (Transmitter t : transmitters.values()) {
+            if (t.getTransmissionsCount() >= 2) {
+                n += t.getTransmissionsCount() - 1;
+                span += t.getLastTransmissionStart() - t.getFirstTransmissionStart();
+            }
+        }
+        return new double[]{n, span};
+    }
+
+    public int getTotalTransmissions() {
+        return transmitters.values().stream().mapToInt(Transmitter::getTransmissionsCount).sum();
     }
 
     public double getAverageTransmissionsPerTransmitter() {

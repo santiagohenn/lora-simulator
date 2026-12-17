@@ -23,6 +23,16 @@ public class Transmission implements Comparable<Transmission> {
     private double startReceptionTimestamp;
     private double endReceptionTimestamp;
     private TxStatus txStatus;
+    /** Identifier of the uplink frame: shared by the copies of one frame received by several gateways. */
+    private long frameId = -1;
+
+    public long getFrameId() {
+        return frameId;
+    }
+
+    public void setFrameId(long frameId) {
+        this.frameId = frameId;
+    }
 
     /**
      * Single gateway constructor

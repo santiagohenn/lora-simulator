@@ -6,6 +6,16 @@ public class Transmitter {
     private Transmission lastTransmission;
     private boolean ready;
     private int transmissionsCount;
+    private double firstTransmissionStart = Double.NaN;
+    private double lastTransmissionStart = Double.NaN;
+
+    public double getFirstTransmissionStart() {
+        return firstTransmissionStart;
+    }
+
+    public double getLastTransmissionStart() {
+        return lastTransmissionStart;
+    }
 
     public Transmitter(int id) {
         this.id = id;
@@ -18,6 +28,10 @@ public class Transmitter {
     }
 
     public void transmit(Transmission lastTransmission) {
+        if (this.transmissionsCount == 0) {
+            this.firstTransmissionStart = lastTransmission.getStartTransmissionTimestamp();
+        }
+        this.lastTransmissionStart = lastTransmission.getStartTransmissionTimestamp();
         this.transmissionsCount++;
         this.lastTransmission = lastTransmission;
         block();

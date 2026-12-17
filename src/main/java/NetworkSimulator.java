@@ -9,6 +9,7 @@ import satellite.tools.utils.Log;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.stream.Collectors;
 
 /**
@@ -32,6 +33,47 @@ public class NetworkSimulator {
     private boolean saveAnalysisDatasets = true;
     private boolean saveDestinations = false;
     private int numberOfRuns;
+    private long seed = System.nanoTime();
+    private String tag = "";
+    private String trafficMode = "legacy";
+
+    public void setTag(String tag) {
+        this.tag = tag;
+    }
+
+    /**
+     * "legacy": the original behaviour (silent time 100 ToA, Poisson rate ToA/IAT per second).
+     * "corrected": silent time (100/DC - 1) ToA and Poisson rate 1/IAT per second, as described in the paper.
+     * Must be called after setNetworkParameters.
+     */
+    public void setTrafficMode(String mode) {
+        this.trafficMode = mode;
+        if ("corrected".equals(mode)) {
+            network.setDutyCycleSilentTimeMS(Math.round((100.0 / dutyCyclePercentage - 1.0) * timeOnAirMS));
+            network.setFrameGenerationRate(1.0 / averageInterArrivalTime);
+        } else if (!"legacy".equals(mode)) {
+            throw new IllegalArgumentException("Unknown traffic mode " + mode);
+        }
+        Log.info("Traffic mode " + mode + ": silent time " + network.getDutyCycleSilentTimeMS()
+                + " ms, frame generation rate " + network.getFrameGenerationRate() + " 1/s");
+    }
+
+    /** Base seed. Run r with N devices uses new Random(runSeed(seed, N, r)) for positions and traffic (SplitMix64-scrambled). */
+    public void setSeed(long seed) {
+        this.seed = seed;
+    }
+
+    public long getSeed() {
+        return seed;
+    }
+
+    public static long runSeed(long seed, int nodes, int run) {
+        // SplitMix64 finaliser: java.util.Random gives strongly correlated first draws for consecutive seeds.
+        long z = seed * 1_000_003L + nodes * 10_007L + run + 0x9E3779B97F4A7C15L;
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        return z ^ (z >>> 31);
+    }
 
     // Scenario parameters
     private List<Satellite> satellites;
@@ -136,13 +178,45 @@ public class NetworkSimulator {
 
         List<List<double[]>> analysisDataSets = new ArrayList<>();
         double averageTransmissionsPerTransmitter = 0;
+        StringBuilder binRows = new StringBuilder(
+                "scenario,traffic,N,run,run_seed,tau_s,rx_gw,rx_distinct,succ_gw,succ_distinct_legacy,rx_net,succ_net\n");
+        StringBuilder runRows = new StringBuilder(
+                "scenario,traffic,N,run,run_seed,n_tx,rate_terms_n,rate_terms_span_ms,toa_ms,succ_gw_total,succ_net_total,ms_deploy,ms_access_traffic,ms_analysis\n");
 
         printProgress(999);
         for (int run = 0; run < numberOfRuns; run++) {
+            long rs = runSeed(seed, numberOfNodes, run);
+            Random rng = new Random(rs);
+            positionsFactory.setRandom(rng);
+            network.setRandom(rng);
+            long t0 = System.nanoTime();
             deployNodes();
+            long t1 = System.nanoTime();
             simulateTraffic(backOffTimeSeries, limitDutyCycle);
+            long t2 = System.nanoTime();
             analyzeTraffic();
+            long t3 = System.nanoTime();
             analysisDataSets.add(networkAnalyzer.getDataPoints());
+            List<double[]> dp = networkAnalyzer.getDataPoints();
+            List<long[]> np = networkAnalyzer.getNetworkDataPoints();
+            long sumGw = 0, sumNet = 0;
+            for (int i = 0; i < dp.size(); i++) {
+                double[] r = dp.get(i);
+                long[] q = np.get(i);
+                sumGw += (long) r[3];
+                sumNet += q[1];
+                binRows.append(tag).append(',').append(trafficMode).append(',').append(numberOfNodes).append(',')
+                        .append(run).append(',').append(rs).append(',').append(r[0] / 1000.0).append(',')
+                        .append((long) r[1]).append(',').append((long) r[2]).append(',').append((long) r[3]).append(',')
+                        .append((long) r[4]).append(',').append(q[0]).append(',').append(q[1]).append('\n');
+            }
+            double[] rt = network.getTrafficFactory().getPooledRateTerms();
+            runRows.append(tag).append(',').append(trafficMode).append(',').append(numberOfNodes).append(',')
+                    .append(run).append(',').append(rs).append(',')
+                    .append(network.getTrafficFactory().getTotalTransmissions()).append(',')
+                    .append(rt[0]).append(',').append(rt[1]).append(',').append(timeOnAirMS).append(',')
+                    .append(sumGw).append(',').append(sumNet).append(',')
+                    .append((t1 - t0) / 1e6).append(',').append((t2 - t1) / 1e6).append(',').append((t3 - t2) / 1e6).append('\n');
             averageTransmissionsPerTransmitter += network.getTrafficFactory().getAverageTransmissionsPerTransmitter();
         }
         printProgress(100);
@@ -161,6 +235,11 @@ public class NetworkSimulator {
                             interval.getStart(), interval.getEnd(), interval.getToAssets().size()})
                     .collect(Collectors.toList()), "intervals_" + numberOfNodes + "N");
         }
+
+        String base = numberOfNodes + "ED_" + ((int) sampleStepMS) + "ms_" + ((int) timeOnAirMS) + "ms_"
+                + ((int) (satellites.get(0).getElements().getSemiMajorAxis() / 1000)) + "km";
+        rf.saveText(binRows.toString(), base + "_bins.csv");
+        rf.saveText(runRows.toString(), base + "_runs.csv");
 
         if (saveAnalysisDatasets) {
             Log.debug("Saving analysis datasets for " + numberOfNodes + " nodes");

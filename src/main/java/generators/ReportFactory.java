@@ -76,6 +76,11 @@ public class ReportFactory {
         return true;
     }
 
+    /** Saves a String to outputPath + name. */
+    public boolean saveText(String text, String name) {
+        return saveString(text, outputPath + name);
+    }
+
     /**
      * Saves a String List to a file depicted in path
      *
