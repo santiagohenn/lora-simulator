@@ -10,6 +10,7 @@ import org.orekit.utils.IERSConventions;
 import satellite.tools.Simulation;
 import satellite.tools.assets.entities.Position;
 import satellite.tools.assets.entities.Satellite;
+import satellite.tools.structures.Ephemeris;
 import satellite.tools.structures.Interval;
 import satellite.tools.utils.Utils;
 import structures.Event;
@@ -139,6 +140,41 @@ public class Network {
         Log.debug("[End] Generating traffic with policy 3");
     }
 
+    /** How far past the scenario end the propagation runs to find the set time of a pass that is still open. */
+    private static final long OPEN_PASS_EXTENSION_MS = 6L * 3600L * 1000L;
+
+    /**
+     * satellite-tools records an access interval only when the satellite sets. A pass that is still open when
+     * the scenario ends therefore yields no interval at all, and the device never reaches that gateway, although
+     * it is above the elevation mask. If the satellite is visible at the scenario end, the access is recomputed
+     * over an extended window and the intervals are clipped to the scenario end. Scenarios in which every pass
+     * closes before the end are left untouched.
+     */
+    private List<Interval> closePassOpenAtScenarioEnd(Position earthPos, Satellite satellite, List<Interval> intervals) {
+        Ephemeris atEnd = simulation.computeTopocentricEphemeris(scenarioEndTime);
+        double elevationAtEndDeg = Math.toDegrees(Math.asin(atEnd.getPosZ() / atEnd.getRange()));
+        if (elevationAtEndDeg <= visibilityThresholdDegrees) {
+            return intervals;
+        }
+        long scenarioEndUnix = Utils.stamp2unix(scenarioEndTime);
+        Simulation extended = new Simulation(scenarioStartTime, Utils.unix2stamp(scenarioEndUnix + OPEN_PASS_EXTENSION_MS),
+                earthPos, satellite, timeStepSeconds, visibilityThresholdDegrees);
+        extended.setInertialFrame(FramesFactory.getEME2000());
+        extended.setFixedFrame(FramesFactory.getITRF(IERSConventions.IERS_2010, true));
+        extended.computeAccess();
+        List<Interval> clipped = new ArrayList<>();
+        for (Interval interval : extended.getIntervals()) {
+            if (interval.getStart() >= scenarioEndUnix) {
+                continue;
+            }
+            if (interval.getEnd() > scenarioEndUnix) {
+                interval.setEnd(scenarioEndUnix);
+            }
+            clipped.add(interval);
+        }
+        return clipped;
+    }
+
     public void computeAccessIntervals() {
 
         checkScenarioParams();
@@ -161,7 +197,9 @@ public class Network {
                 simulation.setInertialFrame(FramesFactory.getEME2000());
                 simulation.setFixedFrame(FramesFactory.getITRF(IERSConventions.IERS_2010, true));
                 simulation.computeAccess();
-                thisPositionIntervals.addAll(simulation.getIntervals());
+                List<Interval> satelliteIntervals = new ArrayList<>(simulation.getIntervals());
+                satelliteIntervals = closePassOpenAtScenarioEnd(earthPos, satellite, satelliteIntervals);
+                thisPositionIntervals.addAll(satelliteIntervals);
 //                List<Interval> intervals = new ArrayList<>(simulation.getIntervals());
 //                intervals.forEach(interval -> {
 //                    simulation.computePVDBetween(interval.getStart(), interval.getEnd());
